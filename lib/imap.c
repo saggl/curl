@@ -1792,6 +1792,17 @@ static CURLcode imap_parse_url_options(struct connectdata *conn,
   return result;
 }
 
+/* RFC 5092 requires a single nonzero UID; curl's MAILINDEX extension also
+   selects one message. A sequence set could widen the generated FETCH. */
+static bool imap_is_msg_number(const char *value)
+{
+  const char *p = value;
+  curl_off_t num;
+
+  return (value[0] >= '1') && (value[0] <= '9') &&
+    !curlx_str_number(&p, &num, UINT_MAX) && !*p;
+}
+
 /***********************************************************************
  *
  * imap_parse_url_path()
@@ -1878,9 +1889,19 @@ static CURLcode imap_parse_url_path(struct Curl_easy *data,
         curlx_free(value);
       }
       else if(curl_strequal(name, "UID") && !imap->uid) {
+        if(!imap_is_msg_number(value)) {
+          curlx_free(name);
+          curlx_free(value);
+          return CURLE_URL_MALFORMAT;
+        }
         imap->uid = value;
       }
       else if(curl_strequal(name, "MAILINDEX") && !imap->mindex) {
+        if(!imap_is_msg_number(value)) {
+          curlx_free(name);
+          curlx_free(value);
+          return CURLE_URL_MALFORMAT;
+        }
         imap->mindex = value;
       }
       else if(curl_strequal(name, "SECTION") && !imap->section) {
